@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MoneyMarketCap - Global Weather Updates</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        /* Modern CSS resets & centering container */
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background: #05070a;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* 16:9 YouTube Video Aspect Ratio Wrapper */
+        .video-canvas {
+            position: relative;
+            width: 100vw;
+            height: 56.25vw; /* 16:9 ratio */
+            max-height: 100vh;
+            max-width: 177.78vh; /* Keeps it strictly 16:9 */
+            background: #0d1117;
+            box-shadow: 0 20px 80px rgba(0,0,0,0.8);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        #map { width: 100%; height: 100%; z-index: 1; }
+
+        /* BRANDING: MoneyMarketCap Text */
+        .branding-wrapper {
+            position: absolute; top: 25px; left: 30px; z-index: 10;
+            display: flex; flex-direction: column;
+            pointer-events: none;
+        }
+        .branding {
+            background: rgba(13, 17, 23, 0.85); 
+            padding: 8px 24px 8px 16px;
+            border-radius: 50px; 
+            border: 1px solid rgba(255, 107, 0, 0.3);
+            color: #ffffff; font-size: 1.4rem; font-weight: 800;
+            letter-spacing: 0.5px; 
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+            backdrop-filter: blur(12px);
+            display: inline-block;
+            animation: glowPulse 3s infinite alternate;
+        }
+        .branding span { color: #ff6b00; }
+        
+        @keyframes glowPulse {
+            0% { border-color: rgba(255, 107, 0, 0.2); box-shadow: 0 0 10px rgba(255, 107, 0, 0.1); }
+            100% { border-color: rgba(255, 107, 0, 0.8); box-shadow: 0 0 25px rgba(255, 107, 0, 0.3); }
+        }
+
+        .sub-branding {
+            color: rgba(255,255,255,0.6);
+            font-size: 0.75rem;
+            margin-top: 5px;
+            margin-left: 10px;
+            letter-spacing: 2px;
+            font-weight: 600;
+        }
+
+        /* TOP RIGHT LIVE LABEL */
+        .trending-label {
+            position: absolute; top: 25px; right: 30px; z-index: 10;
+            background: rgba(255, 107, 0, 0.95);
+            padding: 10px 20px; border-radius: 30px; 
+            color: white; font-weight: 700; font-size: 0.85rem;
+            box-shadow: 0 4px 20px rgba(255, 107, 0, 0.4);
+            border: 1px solid rgba(255,255,255,0.2);
+            backdrop-filter: blur(5px);
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .trending-label::before {
+            content: "";
+            display: inline-block;
+            width: 8px; height: 8px;
+            background-color: #fff;
+            border-radius: 50%;
+            animation: blink 1.2s infinite;
+        }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+        /* INTERACTIVE TOUR CONTROLLER (Bottom Right) */
+        .tour-controls {
+            position: absolute; bottom: 40px; right: 30px; z-index: 10;
+            display: flex; gap: 8px;
+            background: rgba(13, 17, 23, 0.8);
+            padding: 8px; border-radius: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+        .tour-btn {
+            background: transparent; border: none;
+            color: #ffffff; cursor: pointer;
+            width: 36px; height: 36px;
+            border-radius: 50%; display: flex;
+            align-items: center; justify-content: center;
+            font-size: 1rem; transition: all 0.2s ease;
+        }
+        .tour-btn:hover {
+            background: rgba(255, 107, 0, 0.2);
+            color: #ff6b00;
+        }
+
+        /* LIVE CLOCK & DATE AT BOTTOM */
+        .clock-container {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            z-index: 10; 
+            background: rgba(13, 17, 23, 0.8);
+            padding: 12px 30px; border-radius: 16px;
+            color: #ffffff; text-align: center;
+            border: 1px solid rgba(255, 107, 0, 0.2);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+            pointer-events: none;
+        }
+        .clock-time {
+            font-size: 2rem; font-weight: 700; letter-spacing: 3px;
+            text-shadow: 0 0 20px rgba(255, 107, 0, 0.2);
+        }
+        .clock-date {
+            font-size: 0.8rem; color: rgba(255,255,255,0.6);
+            margin-top: 2px; letter-spacing: 1px; text-transform: uppercase;
+        }
+
+        /* CUSTOM PULSING MARKER */
+        .custom-pulse-marker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pulse-core {
+            width: 14px; height: 14px;
+            background: #ff6b00;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            position: relative;
+            z-index: 2;
+        }
+        .pulse-ring {
+            border: 3px solid #ff6b00;
+            border-radius: 50%;
+            height: 40px; width: 40px;
+            position: absolute;
+            animation: ping 1.8s ease-out infinite;
+            opacity: 0;
+            z-index: 1;
+        }
+        @keyframes ping {
+            0% { transform: scale(0.3); opacity: 0.8; }
+            80% { opacity: 0.3; }
+            100% { transform: scale(1.8); opacity: 0; }
+        }
+
+        /* DARK METROPOLIS POPUP DESIGN */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px !important;
+            box-shadow: 0 15px 45px rgba(0,0,0,0.8) !important;
+            background: rgba(13, 17, 23, 0.92) !important;
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 107, 0, 0.4);
+            overflow: hidden;
+            color: #ffffff !important;
+        }
+        .leaflet-popup-tip {
+            background: rgba(13, 17, 23, 0.92) !important;
+            border-left: 1px solid rgba(255, 107, 0, 0.4);
+            border-bottom: 1px solid rgba(255, 107, 0, 0.4);
+        }
+        .leaflet-popup-content {
+            margin: 16px 20px !important;
+            font-size: 0.95rem; line-height: 1.5; min-width: 210px;
+        }
+        .leaflet-popup-content h3 {
+            margin: 0 0 8px 0; 
+            color: #ff6b00; 
+            font-size: 1.3rem; 
+            font-weight: 800;
+            border-bottom: 1px solid rgba(255, 107, 0, 0.3);
+            padding-bottom: 5px;
+        }
+        .weather-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px;
+            margin-top: 10px;
+        }
+        .weather-item {
+            display: flex; align-items: center; gap: 6px;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.85);
+        }
+        .weather-item b { color: #ff6b00; }
+
+        /* Tiny Leaflet attribution clean up for broadcast mode */
+        .leaflet-control-attribution {
+            background: rgba(13,17,23,0.8) !important;
+            color: rgba(255,255,255,0.4) !important;
+        }
+        .leaflet-control-attribution a { color: #ff6b00 !important; }
+
+        /* Responsive UI Scaling */
+        @media (max-width: 768px) {
+            .branding { font-size: 1rem; padding: 6px 14px; }
+            .clock-time { font-size: 1.3rem; }
+            .clock-container { padding: 8px 16px; bottom: 20px; }
+            .trending-label { font-size: 0.7rem; padding: 6px 12px; top: 15px; right: 15px; }
+            .tour-controls { bottom: 20px; right: 15px; padding: 4px; }
+            .tour-btn { width: 28px; height: 28px; font-size: 0.8rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="video-canvas">
+        <div id="map"></div>
+
+        <!-- BRANDING OVERLAY -->
+        <div class="branding-wrapper">
+            <div class="branding">Money<span>Market</span>Cap</div>
+            <div class="sub-branding">LIVE WEATHER REPORT</div>
+        </div>
+
+        <div class="trending-label">LIVE GLOBAL BROADCAST</div>
+
+        <!-- LIVE CLOCK -->
+        <div class="clock-container">
+            <div class="clock-time" id="liveClock">00:00:00</div>
+            <div class="clock-date" id="liveDate">Loading Date...</div>
+        </div>
+
+        <!-- CONTROLLER BUTTONS -->
+        <div class="tour-controls">
+            <button class="tour-btn" onclick="TourManager.prev()" title="Previous City">⏮</button>
+            <button class="tour-btn" id="playPauseBtn" onclick="TourManager.toggle()" title="Play/Pause">⏸</button>
+            <button class="tour-btn" onclick="TourManager.next()" title="Next City">⏭</button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // ==========================================
+        // 1. MAP SETUP (Dark Matter for Tech Vibe)
+        // ==========================================
+        const map = L.map('map', { 
+            zoomControl: false,
+            attributionControl: true
+        }).setView([20, 0], 2);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        // Move attribution control to bottom-left to clean up overlay visuals
+        map.attributionControl.setPosition('bottomleft');
+
+        // ==========================================
+        // 2. REAL-TIME CLOCK ENGINE
+        // ==========================================
+        function updateClock() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('en-US', { hour12: false });
+            const dateString = now.toLocaleDateString('en-US', { 
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' 
+            });
+            document.getElementById('liveClock').innerText = timeString + " UTC";
+            document.getElementById('liveDate').innerText = dateString;
+        }
+        updateClock();
+        setInterval(updateClock, 1000);
+
+        // ==========================================
+        // 3. CITY SYSTEM CONFIGURATION
+        // ==========================================
+        const trendingCities = [
+            { name: "New York", lat: 40.7128, lon: -74.0060 },
+            { name: "London", lat: 51.5074, lon: -0.1278 },
+            { name: "Tokyo", lat: 35.6762, lon: 139.6503 },
+            { name: "Mumbai", lat: 19.0760, lon: 72.8777 },
+            { name: "Dubai", lat: 25.2048, lon: 55.2708 },
+            { name: "Sydney", lat: -33.8688, lon: 151.2093 },
+            { name: "Cape Town", lat: -33.9249, lon: 18.4241 },
+            { name: "São Paulo", lat: -23.5505, lon: -46.6333 }
+        ];
+
+        const activeLayers = [];
+
+        // Safety function to escape HTML & shield from malicious API payloads
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+            );
+        }
+
+        // ==========================================
+        // 4. PARALLEL DATA AGGREGATION ENGINE
+        // ==========================================
+        async function loadWeatherBroadcast() {
+            // Initiate parallel fetches for all cities at once
+            const fetchPromises = trendingCities.map(async (city) => {
+                const url = `https://wttr.in/${encodeURIComponent(city.name)}?format=j1`;
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error("Network issues");
+                    const weatherData = await response.json();
+                    return { city, weatherData };
+                } catch (err) {
+                    console.warn(`wttr.in load failed for: ${city.name}. Skipping.`);
+                    return null;
+                }
+            });
+
+            const results = await Promise.all(fetchPromises);
+
+            results.forEach(result => {
+                if (!result) return;
+                
+                const { city, weatherData } = result;
+                const current = weatherData.current_condition[0];
+
+                const popupHTML = `
+                    <h3>${escapeHTML(city.name)}</h3>
+                    <div class="weather-grid">
+                        <div class="weather-item">🌡️ <b>${escapeHTML(current.temp_C)}°C</b></div>
+                        <div class="weather-item">💧 <b>${escapeHTML(current.humidity)}%</b></div>
+                        <div class="weather-item" style="grid-column: span 2;">
+                            🌤️ ${escapeHTML(current.weatherDesc[0].value)}
+                        </div>
+                        <div class="weather-item">💨 <b>${escapeHTML(current.windspeedKmph)}</b> km/h</div>
+                        <div class="weather-item">📊 <b>${escapeHTML(current.pressure)}</b> hPa</div>
+                    </div>
+                    <div style="margin-top:10px; font-size:0.7rem; color:rgba(255,255,255,0.4); text-align:center;">
+                        REFRESHED AT ${new Date().toLocaleTimeString()}
+                    </div>
+                `;
+
+                // Beautiful custom HTML Pulsing Marker Icon
+                const customIcon = L.divIcon({
+                    html: '<div class="pulse-ring"></div><div class="pulse-core"></div>',
+                    className: 'custom-pulse-marker',
+                    iconSize: [40, 40],
+                    iconAnchor: [20, 20]
+                });
+
+                // Render main pulsing marker
+                const marker = L.marker([city.lat, city.lon], { icon: customIcon }).addTo(map);
+
+                // Subtle ambient map glow ring
+                const glowCircle = L.circle([city.lat, city.lon], {
+                    radius: 120000,
+                    color: '#ff6b00',
+                    fillColor: '#ff6b00',
+                    fillOpacity: 0.08,
+                    weight: 0
+                }).addTo(map);
+
+                marker.bindPopup(popupHTML, { 
+                    maxWidth: 320,
+                    offset: [0, -10]
+                });
+
+                activeLayers.push({ marker, glowCircle, city });
+            });
+
+            // Start Tour once pins are in place
+            if (activeLayers.length > 0) {
+                TourManager.init();
+            }
+        }
+
+        // ==========================================
+        // 5. STABLE SLIDESHOW & CONTROL ENGINE
+        // ==========================================
+        const TourManager = {
+            index: 0,
+            isPlaying: true,
+            slideDuration: 6000, // Time focused on each city (6s)
+            panDuration: 2.2,    // Flight travel duration (seconds)
+            loopTimer: null,
+
+            init() {
+                this.play();
+            },
+
+            play() {
+                this.isPlaying = true;
+                document.getElementById('playPauseBtn').innerText = "⏸";
+                this.executeCycle();
+            },
+
+            pause() {
+                this.isPlaying = false;
+                document.getElementById('playPauseBtn').innerText = "▶";
+                if (this.loopTimer) clearTimeout(this.loopTimer);
+            },
+
+            toggle() {
+                if (this.isPlaying) {
+                    this.pause();
+                } else {
+                    this.play();
+                }
+            },
+
+            async executeCycle() {
+                if (this.loopTimer) clearTimeout(this.loopTimer);
+                if (!this.isPlaying) return;
+
+                await this.focusCity(this.index);
+                
+                // Set index for next pass
+                this.index = (this.index + 1) % activeLayers.length;
+
+                // Queue next destination
+                this.loopTimer = setTimeout(() => {
+                    this.executeCycle();
+                }, this.slideDuration);
+            },
+
+            focusCity(idx) {
+                return new Promise((resolve) => {
+                    const target = activeLayers[idx];
+                    map.closePopup();
+
+                    map.flyTo([target.city.lat, target.city.lon], 6, {
+                        animate: true,
+                        duration: this.panDuration,
+                        easeLinearity: 0.25
+                    });
+
+                    // Reveal popup right as panning concludes
+                    setTimeout(() => {
+                        target.marker.openPopup();
+                        resolve();
+                    }, this.panDuration * 1000);
+                });
+            },
+
+            next() {
+                this.pause();
+                this.index = (this.index + 1) % activeLayers.length;
+                this.focusCity(this.index);
+            },
+
+            prev() {
+                this.pause();
+                this.index = (this.index - 1 + activeLayers.length) % activeLayers.length;
+                this.focusCity(this.index);
+            }
+        };
+
+        // Initialize!
+        loadWeatherBroadcast();
+    </script>
+</body>
+</html>
